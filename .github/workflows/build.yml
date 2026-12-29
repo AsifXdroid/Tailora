@@ -1,5 +1,7 @@
-# Builds the debug APK on every push to main (or on demand from the Actions tab)
-# and uploads it as a downloadable artifact.
+# Builds the release APK on every push to main (or on demand from the Actions tab) and
+# uploads it as a downloadable artifact. The APK is signed with the Tailora release key,
+# which lives only in the repository secrets — never in this repo — so every build can
+# install over the previous one.
 name: Build
 
 on:
@@ -29,13 +31,25 @@ jobs:
       - name: Install Android SDK components
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
 
-      - name: Run unit tests and build the debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Decode release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TAILORA_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::Set the TAILORA_KEYSTORE_BASE64 repository secret"; exit 1; }
+          printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tailora.jks"
+
+      - name: Run unit tests and build the signed release APK
+        env:
+          TAILORA_KEYSTORE_FILE: ${{ runner.temp }}/tailora.jks
+          TAILORA_KEYSTORE_PASSWORD: ${{ secrets.TAILORA_KEYSTORE_PASSWORD }}
+          TAILORA_KEYSTORE_ALIAS: tailora
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tailora-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: tailora-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

@@ -353,9 +353,28 @@ class MainActivity : Activity() {
     }
 
     private fun arrange(insets: WindowInsets?) {
+        fitWebToIme(insets)
         settings.fit(insets)
         overlay.arrange(insets)
         placeBall(insets)
+    }
+
+    // Android 15+ enforces edge-to-edge for this app's targetSdk: the window no longer
+    // resizes for the keyboard (adjustResize is ignored) and the page's
+    // interactive-widget=resizes-content hint only works inside browsers. Shrink the
+    // WebView ourselves so the remote picture stays visible above the keyboard. On older
+    // Android versions where the window really does resize, detect that and leave it be.
+    private fun fitWebToIme(insets: WindowInsets?) {
+        val view = web ?: return
+        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
+        val ime = insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+        val full = resources.displayMetrics.heightPixels
+        val windowAlreadyResized = root.height > 0 && root.height < full - dp(48)
+        val target = if (ime > 0 && !windowAlreadyResized && root.height > ime) root.height - ime else -1 // -1 = MATCH_PARENT
+        if (lp.height != target) {
+            lp.height = target
+            view.layoutParams = lp
+        }
     }
 
     private fun placeBall(insets: WindowInsets?) {

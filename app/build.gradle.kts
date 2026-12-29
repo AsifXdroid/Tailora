@@ -9,8 +9,8 @@ android {
         applicationId = "dev.tailora"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     buildTypes {
@@ -29,8 +29,22 @@ android {
                 }
             }
         }
-        // Not signed here: the release key stays out of the repo; sign the built APK separately
-        release { isMinifyEnabled = false }
+        // Signed with our own key when the environment provides one (CI decodes it from a
+        // repository secret); without those variables the release build stays unsigned
+        release {
+            isMinifyEnabled = false
+            val ksFile = System.getenv("TAILORA_KEYSTORE_FILE")
+            val ksPass = System.getenv("TAILORA_KEYSTORE_PASSWORD")
+            val ksAlias = System.getenv("TAILORA_KEYSTORE_ALIAS")
+            if (ksFile != null && ksPass != null && ksAlias != null) {
+                signingConfig = signingConfigs.create("release") {
+                    storeFile = file(ksFile)
+                    storePassword = ksPass
+                    keyAlias = ksAlias
+                    keyPassword = ksPass
+                }
+            }
+        }
     }
 
     buildFeatures { buildConfig = true }
