@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 纯黑底、中性灰卡片、蓝色主色 -->
+<!-- Pure black page, neutral gray cards, blue accent -->
 <resources>
     <color name="page">#000000</color>
     <color name="surface">#161619</color>

@@ -1,15 +1,12 @@
-// 所有对上游网页的改动都集中在这个文件。它在网页脚本之前运行，只注入到已保存的电脑地址。
-// 找不到需要的东西时什么都不做，网页照常工作。
+// All tweaks to the web page live here. It runs before the page's own scripts and is
+// injected only on the saved computer's address. When it cannot find what it needs it
+// does nothing, so the page works exactly as usual.
 (() => {
   'use strict';
   if (window.top !== window || window.__shell) return;
 
-  // 网页按浏览器语言选文字；这个 app 是中文的，网页也固定用中文。
-  try {
-    Object.defineProperty(navigator, 'languages', { get: () => ['zh-CN', 'zh'], configurable: true });
-  } catch {}
-
-  // 只读统计：记住网页最近创建的 WebRTC 连接，不改变它的任何行为。
+  // Read-only stats: remember the WebRTC connection the page created most recently,
+  // without changing any of its behaviour.
   const Native = window.RTCPeerConnection;
   let current = null;
   let previous = null;
@@ -28,7 +25,8 @@
 
   const delta = (now, before, key) => (now[key] ?? 0) - (before?.[key] ?? 0);
 
-  // 浏览器不会把实际解码器名字告诉没有摄像头权限的网页，只能问它“这种视频能不能省电地解码”。
+  // Without camera permission the browser will not tell the page which decoder is really
+  // used, so ask whether this kind of video can be decoded power-efficiently.
   const hardwareCache = new Map();
   async function isHardware(codec, video) {
     const { frameWidth: width, frameHeight: height } = video;
@@ -93,13 +91,14 @@
     }
   };
 
-  // app 每秒调用一次：返回上一次的结果，同时开始下一次采样。
+  // The app calls this once per second: return the previous result and start the next sample.
   const read = () => {
     sample().catch(() => {});
     return { ...report, webrtc: typeof Native === 'function', hevcSupported: canReceiveHevc() };
   };
 
-  // 设备列表用的缩略图：把当前这一帧缩小成 JPEG。没有画面时返回 null。
+  // Thumbnail for the device list: scale the current frame down to JPEG. Null when there
+  // is no picture yet.
   const thumbnail = () => {
     try {
       const video = document.querySelector('video#screen') ?? document.querySelector('video');

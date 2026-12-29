@@ -9,7 +9,7 @@
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
-    <!-- 16:9，和大多数电脑桌面一样 -->
+    <!-- 16:9, like most computer desktops -->
     <FrameLayout
         android:layout_width="135dp"
         android:layout_height="76dp"

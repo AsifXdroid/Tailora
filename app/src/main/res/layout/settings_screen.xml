@@ -14,7 +14,7 @@
         android:textColor="@color/text"
         android:textSize="16sp" />
 
-    <!-- 代表手机屏幕：上排、下排各三个位置，中间留空 -->
+    <!-- Stands in for the phone screen: three spots on the top row and three on the bottom, middle left empty -->
     <LinearLayout
         android:layout_width="288dp"
         android:layout_height="wrap_content"

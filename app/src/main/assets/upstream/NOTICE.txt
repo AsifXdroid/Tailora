@@ -1,2 +1,5 @@
-zh-Hans.json 原样取自 TailRemote v2.5.0 的 web/i18n/zh-Hans.json，
-来源 https://github.com/LewisOrton/tailremote ，按 AGPL-3.0 授权（见同目录 LICENSE）。
+Tailora is a modified derivative of TailRemote-for-Android by ThermalEX,
+Copyright (C) 2026 ThermalEX, licensed under the GNU Affero General Public
+License v3.0 (text in LICENSE at the project root and in this directory).
+
+Dependencies: ZXing core, androidx.webkit and Kotlin, Apache License 2.0.

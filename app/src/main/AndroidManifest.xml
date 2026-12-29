@@ -2,19 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 只在系统明确以“缺少本地网络权限”拒绝连接时才弹窗申请，平时不会问 -->
+    <!-- Requested only when the system refuses a connection specifically for the missing local-network permission -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
-    <!-- 只在点“扫描二维码”时申请 -->
+    <!-- Requested only when the user taps "Scan QR code" -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
-    <!-- 短暂切到后台时保持连接 -->
+    <!-- Keeps the connection alive briefly in the background -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-
-    <!-- 在 app 内更新自己。每次安装仍要在系统界面里确认 -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -27,7 +24,7 @@
         android:usesCleartextTraffic="false">
 
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
-        <!-- 安全浏览会向 Google 查询网址；这里只会打开自己的电脑，不需要 -->
+        <!-- Safe Browsing queries Google about URLs; this app only opens its own computers, so it stays off -->
         <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
 
         <activity
@@ -64,10 +61,6 @@
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustResize" />
-
-        <receiver
-            android:name=".InstallResult"
-            android:exported="false" />
 
         <service
             android:name=".KeepAliveService"

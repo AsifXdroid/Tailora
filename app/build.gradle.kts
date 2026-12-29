@@ -1,24 +1,25 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "dev.thermalex.deskshell"
+    namespace = "dev.tailora"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "dev.thermalex.deskshell"
+        applicationId = "dev.tailora"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.7.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     buildTypes {
         debug {
-            // 测试版用独立包名，和以后的正式版互不影响，可以同时安装
+            // The test build gets its own package name so it can sit beside the release build
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            // 测试签名放在仓库外，路径由环境变量给出；没有就用本机默认的 debug 签名
+            // Optional test keystore kept outside the repo; its path comes from the environment.
+            // Falls back to the default debug signing when the variable is not set.
             System.getenv("TEST_KEYSTORE")?.let { path ->
                 signingConfig = signingConfigs.create("test") {
                     storeFile = file(path)
@@ -28,7 +29,7 @@ android {
                 }
             }
         }
-        // 这里不签名：正式版的密钥不进仓库，由发布流程在编译之后单独签名
+        // Not signed here: the release key stays out of the repo; sign the built APK separately
         release { isMinifyEnabled = false }
     }
 
@@ -40,9 +41,10 @@ android {
 }
 
 dependencies {
-    // 只用它的 addDocumentStartJavaScript：在网页脚本运行前、只对指定来源注入 inject.js
+    // Only for addDocumentStartJavaScript: inject inject.js before page scripts, on the given origins only
     implementation("androidx.webkit:webkit:1.18.0")
-    // 二维码识别，纯 Java，在手机上离线运行。没有用 Google 的扫码组件，因为它会上报使用数据
+    // QR decoding, pure Java, runs offline on the phone. Google's scanning component was
+    // avoided because it reports usage data
     implementation("com.google.zxing:core:3.6.0")
     testImplementation("junit:junit:4.13.2")
 }
