@@ -7,12 +7,15 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -36,6 +39,7 @@ import androidx.webkit.WebViewFeature
 /** Full-screen WebView for the selected computer, with the floating ball and settings panel on top. */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
+    private lateinit var webFrame: FrameLayout
     private lateinit var saved: Saved
     private lateinit var thumbnails: Thumbnails
     private lateinit var ball: FloatingBall
@@ -47,6 +51,13 @@ class MainActivity : Activity() {
     private var askedLocalNetwork = false
     private var inFront = false
     private var failure: AlertDialog? = null
+
+    private val zoom = ViewZoom()
+    private var lastTapX = 0.5f
+    private var lastTapY = 0.5f
+    private var keyboardActive = false
+    private var autoRotatedToPortrait = false
+    private var pendingKeyboardZoom = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,11 +74,26 @@ class MainActivity : Activity() {
         }
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        webFrame = ZoomFrame().apply {
+            setBackgroundColor(Color.BLACK)
+            clipChildren = true
+            addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+                if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                    if (pendingKeyboardZoom) {
+                        post { applyPendingZoomIfReady() }
+                    } else if (zoom.scale > ViewZoom.MIN_SCALE) {
+                        zoom.clamp((r - l).toFloat(), (b - t).toFloat())
+                        applyZoom(animate = false)
+                    }
+                }
+            }
+        }
         ball = FloatingBall(this, saved).apply { setOnClickListener { openSettings() } }
         settings = SettingsPanel(this, saved, SettingsActions())
         val size = dp(48)
         overlay = StatsOverlay(this, saved)
         overlay.onMoved = { placeBall(root.rootWindowInsets) }
+        root.addView(webFrame, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-2, -2))
         root.addView(ball, FrameLayout.LayoutParams(size, size))
         root.addView(settings, FrameLayout.LayoutParams(-1, -1))
@@ -162,6 +188,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         saved.unwatch(deviceRemoved)
         root.removeCallbacks(giveUp)
+        root.removeCallbacks(restoreAfterKeyboard)
         KeepAliveService.stop(this)
         closeWeb()
         super.onDestroy()
@@ -174,7 +201,7 @@ class MainActivity : Activity() {
         val view = createWeb(target)
         web = view
         openedWithH264 = saved.forceH264
-        root.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        webFrame.addView(view, FrameLayout.LayoutParams(-1, -1))
         view.loadUrl(if (saved.forceH264) "$target/?codec=h264" else "$target/")
         view.requestFocus()
         root.postDelayed(firstThumbnail, 5000)
@@ -197,8 +224,9 @@ class MainActivity : Activity() {
 
     private fun closeWeb() {
         root.removeCallbacks(firstThumbnail)
+        zoom.reset()
         web?.let {
-            root.removeView(it)
+            webFrame.removeView(it)
             it.destroy()
         }
         web = null
@@ -311,12 +339,27 @@ class MainActivity : Activity() {
     }
 
     private fun applyOrientation() {
+        val portrait = saved.portrait || autoRotatedToPortrait
         requestedOrientation =
-            if (saved.portrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (portrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     private inner class SettingsActions : SettingsPanel.Actions {
-        override fun orientationChanged() = applyOrientation()
+        override fun orientationChanged() {
+            autoRotatedToPortrait = false
+            applyOrientation()
+        }
+
+        override fun portraitOnKeyboardChanged() {
+            if (!saved.portraitOnKeyboard && (autoRotatedToPortrait || zoom.scale > ViewZoom.MIN_SCALE)) {
+                autoRotatedToPortrait = false
+                pendingKeyboardZoom = false
+                zoom.reset()
+                applyZoom(animate = false)
+                applyOrientation()
+            }
+        }
+
         override fun codecChanged() = open()
         override fun reconnect() = open()
         override fun showDevices() = this@MainActivity.showDevices()
@@ -362,18 +405,140 @@ class MainActivity : Activity() {
     // Android 15+ enforces edge-to-edge for this app's targetSdk: the window no longer
     // resizes for the keyboard (adjustResize is ignored) and the page's
     // interactive-widget=resizes-content hint only works inside browsers. Shrink the
-    // WebView ourselves so the remote picture stays visible above the keyboard. On older
+    // WebView container ourselves so the remote picture stays visible above the keyboard. On older
     // Android versions where the window really does resize, detect that and leave it be.
     private fun fitWebToIme(insets: WindowInsets?) {
-        val view = web ?: return
-        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
+        val lp = webFrame.layoutParams as? FrameLayout.LayoutParams ?: return
         val ime = insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
         val full = resources.displayMetrics.heightPixels
         val windowAlreadyResized = root.height > 0 && root.height < full - dp(48)
         val target = if (ime > 0 && !windowAlreadyResized && root.height > ime) root.height - ime else -1 // -1 = MATCH_PARENT
         if (lp.height != target) {
             lp.height = target
-            view.layoutParams = lp
+            webFrame.layoutParams = lp
+        }
+        handleImeState(ime > 0)
+    }
+
+    private fun handleImeState(imeOpen: Boolean) {
+        if (imeOpen) {
+            root.removeCallbacks(restoreAfterKeyboard)
+            if (!keyboardActive) {
+                keyboardActive = true
+                if (saved.portraitOnKeyboard) {
+                    pendingKeyboardZoom = true
+                    val currentlyPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                    if (!currentlyPortrait) {
+                        autoRotatedToPortrait = true
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    }
+                }
+            }
+            if (pendingKeyboardZoom) webFrame.post { applyPendingZoomIfReady() }
+        } else if (keyboardActive) {
+            root.removeCallbacks(restoreAfterKeyboard)
+            root.postDelayed(restoreAfterKeyboard, KEYBOARD_CLOSE_DELAY_MS)
+        }
+    }
+
+    private val restoreAfterKeyboard = Runnable {
+        keyboardActive = false
+        pendingKeyboardZoom = false
+        zoom.reset()
+        applyZoom(animate = true)
+        if (autoRotatedToPortrait) {
+            autoRotatedToPortrait = false
+            applyOrientation()
+        }
+    }
+
+    private fun applyPendingZoomIfReady() {
+        if (!pendingKeyboardZoom || !keyboardActive) return
+        if (autoRotatedToPortrait && resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
+        val w = webFrame.width.toFloat()
+        val h = webFrame.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        pendingKeyboardZoom = false
+        zoom.focusOn(lastTapX, lastTapY, ViewZoom.TYPING_SCALE, w, h)
+        applyZoom(animate = true)
+    }
+
+    private fun applyZoom(animate: Boolean) {
+        val view = web ?: return
+        view.pivotX = 0f
+        view.pivotY = 0f
+        if (animate) {
+            view.animate().scaleX(zoom.scale).scaleY(zoom.scale).translationX(zoom.tx).translationY(zoom.ty).setDuration(180).start()
+        } else {
+            view.animate().cancel()
+            view.scaleX = zoom.scale
+            view.scaleY = zoom.scale
+            view.translationX = zoom.tx
+            view.translationY = zoom.ty
+        }
+    }
+
+    /**
+     * Hosts the WebView and intercepts two-finger pinch/pan while typing or zoomed in,
+     * while recording the last single-finger tap coordinate for zoom-to-typing-area.
+     */
+    private inner class ZoomFrame : FrameLayout(this@MainActivity) {
+        private var pinching = false
+        private var lastFocusX = 0f
+        private var lastFocusY = 0f
+
+        private val scaleDetector = ScaleGestureDetector(
+            this@MainActivity,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    lastFocusX = detector.focusX
+                    lastFocusY = detector.focusY
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val w = width.toFloat()
+                    val h = height.toFloat()
+                    val fx = detector.focusX
+                    val fy = detector.focusY
+                    zoom.pan(fx - lastFocusX, fy - lastFocusY, w, h)
+                    zoom.zoomAt(detector.scaleFactor, fx, fy, w, h)
+                    lastFocusX = fx
+                    lastFocusY = fy
+                    applyZoom(animate = false)
+                    return true
+                }
+            },
+        )
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            val view = web
+            val action = ev.actionMasked
+            if (view != null && action == MotionEvent.ACTION_DOWN && !pinching) {
+                lastTapX = zoom.toContentFractionX(ev.x, view.width.toFloat())
+                lastTapY = zoom.toContentFractionY(ev.y, view.height.toFloat())
+            }
+
+            val allowPinch = keyboardActive || zoom.scale > ViewZoom.MIN_SCALE
+            if (allowPinch) {
+                scaleDetector.onTouchEvent(ev)
+                if (ev.pointerCount >= 2 && !pinching) {
+                    pinching = true
+                    val cancel = MotionEvent.obtain(ev).apply { this.action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                if (pinching) {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        pinching = false
+                    }
+                    return true
+                }
+            } else if (pinching && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                pinching = false
+            }
+
+            return super.dispatchTouchEvent(ev)
         }
     }
 
@@ -416,5 +581,8 @@ class MainActivity : Activity() {
     private companion object {
         /** How long the connection stays alive after switching to the background. */
         const val KEEP_MS = 5 * 60 * 1000L
+
+        /** Delay before restoring orientation after IME hides, avoiding flicker during rotation. */
+        const val KEYBOARD_CLOSE_DELAY_MS = 350L
     }
 }

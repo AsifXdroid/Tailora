@@ -34,6 +34,7 @@ class SettingsPanel(
     /** Actions that make no sense without a connection need not be implemented. */
     interface Actions {
         fun orientationChanged() {}
+        fun portraitOnKeyboardChanged() {}
         fun codecChanged() {}
         fun statsChanged() {}
         fun reconnect() {}
@@ -118,6 +119,7 @@ class SettingsPanel(
         note("Pictures stay on this phone only; turning this off deletes them immediately.")
         group("Screen") {
             choice("Orientation", listOf("Landscape", "Portrait"), if (saved.portrait) 1 else 0) { saved.portrait = it == 1; actions.orientationChanged() }
+            toggle("Portrait mode when typing", saved.portraitOnKeyboard) { saved.portraitOnKeyboard = it; actions.portraitOnKeyboardChanged() }
             choice("Video codec", listOf("Auto", "H.264"), if (saved.forceH264) 1 else 0) { saved.forceH264 = it == 1; actions.codecChanged() }
         }
         note("Auto prefers HEVC, which uses less data. Pick H.264 if the picture glitches or refuses to start.")

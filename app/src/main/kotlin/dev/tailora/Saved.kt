@@ -58,6 +58,12 @@ class Saved(context: Context) {
     var portrait: Boolean
         get() = prefs.getBoolean("portrait", false)
         set(value) = prefs.edit().putBoolean("portrait", value).apply()
+
+    /** Whether opening the keyboard switches to portrait mode and zooms into the last tapped area. */
+    var portraitOnKeyboard: Boolean
+        get() = prefs.getBoolean("portraitOnKeyboard", true)
+        set(value) = prefs.edit().putBoolean("portraitOnKeyboard", value).apply()
+
     var forceH264: Boolean
         get() = prefs.getBoolean("h264", false)
         set(value) = prefs.edit().putBoolean("h264", value).apply()
